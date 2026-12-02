@@ -1,0 +1,124 @@
+ ▐▛███▛█   Claude Code v2.1.311
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   ~/Programs/Java/springboot_projects/url-shortener
+
+
+❯ how to deploy this project                                                    
+
+  Thought for 12m 51s, searched for 2 patterns, read 3 files, listed 2 directories (ctrl+o to expand)
+
+● This is a standard Spring Boot 3.3.5 + Maven project with H2 (dev) /
+  PostgreSQL (prod) support. Here are your deployment options:
+
+  Local Development
+
+  cd /home/arka/Programs/Java/springboot_projects/url-shortener
+  mvn spring-boot:run
+  # → http://localhost:8080
+
+  Package as JAR (production-ready)
+
+  mvn clean package
+  java -jar target/url-shortener-1.0.0.jar
+
+  Production Deployment Options
+
+  1. Docker (recommended)
+
+  # Dockerfile
+  FROM eclipse-temurin:21-jre
+  WORKDIR /app
+  COPY target/url-shortener-1.0.0.jar app.jar
+  EXPOSE 8080
+  ENTRYPOINT ["java","-jar","app.jar"]
+  docker build -t url-shortener .
+  docker run -p 8080:8080 \
+    -e SPRING_DATASOURCE_URL=jdbc:postgresql://host.docker.internal:5432/urls \
+    -e SPRING_DATASOURCE_USERNAME=postgres \
+    -e SPRING_DATASOURCE_PASSWORD=secret \
+    -e APP_BASE_URL=https://yourdomain.com \
+    url-shortener
+
+  2. Systemd Service (Linux VM)
+
+  # /etc/systemd/system/url-shortener.service
+  [Unit]
+  Description=URL Shortener
+  After=network.target postgresql.service
+
+  [Service]
+  Type=simple
+  User=app
+  WorkingDirectory=/opt/url-shortener
+  ExecStart=/usr/bin/java -jar url-shortener-1.0.0.jar
+  Environment=SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/urls
+  Environment=SPRING_DATASOURCE_USERNAME=postgres
+  Environment=SPRING_DATASOURCE_PASSWORD=secret
+  Environment=APP_BASE_URL=https://yourdomain.com
+  Restart=on-failure
+
+  [Install]
+  WantedBy=multi-user.target
+  sudo systemctl enable --now url-shortener
+
+  3. Kubernetes
+
+  # deployment.yaml
+  apiVersion: apps/v1
+  kind: Deployment
+  metadata:
+    name: url-shortener
+  spec:
+    replicas: 2
+    selector:
+      matchLabels:
+        app: url-shortener
+    template:
+      metadata:
+        labels:
+          app: url-shortener
+      spec:
+        containers:
+        - name: app
+          image: your-registry/url-shortener:latest
+          ports:
+          - containerPort: 8080
+          env:
+          - name: SPRING_DATASOURCE_URL
+            valueFrom:
+              secretKeyRef:
+                name: url-shortener-secrets
+                key: database-url
+          - name: APP_BASE_URL
+            value: "https://yourdomain.com"
+  ---
+  apiVersion: v1
+  kind: Service
+  metadata:
+    name: url-shortener
+  spec:
+    selector:
+      app: url-shortener
+    ports:
+    - port: 80
+      targetPort: 8080
+
+  Required Production Config Changes
+
+  Override these in application.properties or via env vars:
+  # Database (use PostgreSQL in prod)
+  spring.datasource.url=jdbc:postgresql://<host>:5432/urls
+  spring.datasource.username=postgres
+  spring.datasource.password=<secret>
+  spring.h2.console.enabled=false
+
+  # Public URL for generated links
+  app.base-url=https://yourdomain.com
+
+  # Optional: disable actuator if not needed
+  management.endpoints.web.exposure.include=health
+
+  The app uses H2 file DB by default (./data/urls) which survives restarts —
+  fine for local/single-instance, but switch to PostgreSQL for production.
+
+✻ Sautéed for 15m 28s · done 10:49 pm
