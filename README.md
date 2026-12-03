@@ -1,56 +1,100 @@
-# URL Shortener (Spring Boot + Maven)
+# URL Shortener
 
-## Requirements
-- Java 17+
-- Maven 3.9+
+Production-ready URL shortener with **Spring Boot 3**, **PostgreSQL**, **Maven**, and **Docker**.
 
-## Run
+## Features
+
+- REST API + Web UI
+- Custom aliases & expiration dates
+- Click tracking (atomic counters)
+- Secure: HTTPS-only URLs, input validation, non-root Docker user
+- Hourly cleanup of expired links
+- RFC 7807 error responses
+- CI/CD with GitHub Actions
+
+## Quick Start (Docker)
+
 ```bash
+git clone https://github.com/your-username/url-shortener.git
+cd url-shortener
+cp .env.example .env
+# Edit .env if needed
+docker compose up -d --build
+open http://localhost:8080
+```
+
+## Quick Start (Local)
+
+```bash
+# Requires: Java 21, Maven 3.9, PostgreSQL 16
+# Set env vars or edit application.properties
 mvn spring-boot:run
 ```
-Open http://localhost:8080 for the web UI.
 
-## Test / package
-```bash
-mvn test
-mvn clean package && java -jar target/url-shortener-1.0.0.jar
-```
+## Configuration
+
+| Variable          | Default                 | Description                 |
+|-------------------|-------------------------|-----------------------------|
+| `DB_HOST`         | `localhost`             | PostgreSQL host             |
+| `DB_PORT`         | `5432`                  | PostgreSQL port             |
+| `DB_NAME`         | `url_shortener`         | Database name               |
+| `DB_USER`         | `postgres`              | Database user               |
+| `DB_PASSWORD`     | `postgres`              | Database password           |
+| `APP_BASE_URL`    | `http://localhost:8080` | Public base for short links |
+| `SERVER_PORT`     | `8080`                  | Server port                 |
+| `APP_CODE_LENGTH` | `7`                     | Short code length           |
+
+> **Never commit `.env`** — it's in `.gitignore`.
 
 ## API
 
-| Method | Path | Description |
-|--------|------|-------------|
-| POST   | `/api/urls` | Create a short URL |
-| GET    | `/api/urls/{code}` | Stats (click count, expiry) |
-| DELETE | `/api/urls/{code}` | Delete a short URL |
-| GET    | `/{code}` | 302 redirect to the original URL |
+| Method   | Path               | Description      |
+|----------|--------------------|------------------|
+| `POST`   | `/api/urls`        | Create short URL |
+| `GET`    | `/api/urls/{code}` | Get stats        |
+| `DELETE` | `/api/urls/{code}` | Delete short URL |
+| `GET`    | `/{code}`          | Redirect (302)   |
+
+**Create:**
 
 ```bash
-curl -X POST localhost:8080/api/urls -H 'Content-Type: application/json' \
-  -d '{"url":"https://example.com/very/long/path","customAlias":"demo","expiresInDays":30}'
-
-curl -i localhost:8080/demo
-curl localhost:8080/api/urls/demo
-```
-`customAlias` and `expiresInDays` are optional.
-
-## Configuration (`application.properties`)
-- `app.base-url`: public base used in returned short links (set to your domain)
-- `app.code-length`: length of generated codes (default 7)
-- `spring.datasource.*`: H2 file DB by default
-
-### Using PostgreSQL
-```properties
-spring.datasource.url=jdbc:postgresql://localhost:5432/urls
-spring.datasource.username=postgres
-spring.datasource.password=secret
-spring.h2.console.enabled=false
+curl -X POST http://localhost:8080/api/urls \
+  -H 'Content-Type: application/json' \
+  -d '{"url":"https://example.com","customAlias":"demo","expiresInDays":30}'
 ```
 
-## Design notes
-- Codes are random base62 from `SecureRandom`, with collision retry (unique DB index as the final guard).
-- Only `http`/`https` URLs are accepted (blocks `javascript:` and similar).
-- Click counts use an atomic SQL `UPDATE ... SET clickCount = clickCount + 1`.
-- Redirects are `302` with `no-store` so every click is counted.
-- Expired links return `410 Gone`; an hourly job deletes them.
-- Errors use RFC 7807 `ProblemDetail` responses.
+**Redirect:**
+
+```bash
+curl -i http://localhost:8080/demo
+```
+
+## Build & Test
+
+```bash
+mvn test
+mvn clean package
+java -jar target/url-shortener-1.0.0.jar
+```
+
+## Docker
+
+```bash
+docker build -t url-shortener .
+docker run -d -p 8080:8080 \
+  -e DB_HOST=host.docker.internal \
+  -e DB_PASSWORD=your-password \
+  -e APP_BASE_URL=https://short.yourdomain.com \
+  url-shortener
+```
+
+CI/CD (`.github/workflows/ci.yml`) runs tests and pushes Docker images to GHCR on every push to `main`.
+
+## Design Notes
+
+- **Codes**: Random base62 via `SecureRandom`, unique DB index as guard
+- **Validation**: Only `http`/`https` URLs allowed
+- **Clicks**: Atomic `UPDATE ... SET clickCount = clickCount + 1`
+- **Redirects**: `302` + `Cache-Control: no-store`
+- **Expiry**: `410 Gone` for expired; hourly `@Scheduled` cleanup
+- **Security**: Non-root user, parameterized queries, RFC 7807 errors

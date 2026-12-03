@@ -5,7 +5,7 @@ import org.springframework.stereotype.Component;
 
 import java.security.SecureRandom;
 
-/** Generates random base62 codes (62^7 is about 3.5 trillion combinations). */
+//Generates random base62 codes
 @Component
 public class CodeGenerator {
 
